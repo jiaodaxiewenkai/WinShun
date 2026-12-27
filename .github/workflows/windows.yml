@@ -1,0 +1,45 @@
+name: WinShun Windows
+
+on:
+  push:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winshun-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Qt for MSVC
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.12.0'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Build and verify Release
+        shell: pwsh
+        run: |
+          ./scripts/build.ps1 -Config Release -QtDir $env:QT_ROOT_DIR -Deploy -Jobs 4
+          if (-not (Test-Path dist/WinShun/WinShun.exe)) { throw 'WinShun.exe missing' }
+          New-Item -Type Directory -Path dist/WinShun/data -Force | Out-Null
+          Copy-Item installer/portable-data-README.txt dist/WinShun/data/README.txt
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: WinShun-x64-portable-${{ github.run_number }}
+          path: dist/WinShun/
+          if-no-files-found: error
+          retention-days: 7

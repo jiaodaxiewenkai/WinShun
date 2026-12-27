@@ -546,7 +546,7 @@ void Launcher::onPluginResults(std::uint64_t queryId, const QString& pluginId, c
         // The quick filters, for a row that opens a file: by its path, as a
         // file's own row. The rest (a note, a web page) are in no folder.
         ws::ParsedQuery gate;
-        gate.conditions = ws::parseConditions(quickConditions());
+        gate.conditions = ws::parseConditions(quickConditions(), typeRules());
         const ws::NameMatcher quick(gate);
         const QStringList extensions = fileExtensions();
         const bool filterByExt = !extensions.isEmpty() && !listsEveryFile(extensions);

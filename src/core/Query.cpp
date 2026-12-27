@@ -1549,7 +1549,7 @@ std::vector<ParsedQuery> homophoneQueries(const ParsedQuery& query)
     return queries;
 }
 
-std::vector<ParsedQuery> parseConditions(const QStringList& texts)
+std::vector<ParsedQuery> parseConditions(const QStringList& texts, const FileTypes& kinds)
 {
     std::vector<ParsedQuery> conditions;
     for (const QString& text : texts) {
@@ -1557,12 +1557,46 @@ std::vector<ParsedQuery> parseConditions(const QStringList& texts)
         if (condition.error.isEmpty() && !condition.isEmpty())
             conditions.push_back(std::move(condition));
     }
+    // A selected kind is one AND group. OR the groups, so e.g. a time
+    // limit on photos cannot constrain videos selected alongside them.
+    if (!kinds.isEmpty()) {
+        ParsedQuery group;
+        for (const FileType& kind : kinds) {
+            ParsedQuery branch;
+            branch.filesOnly = true;
+            if (!listsEveryFile(kind.extensions)) {
+                for (const QString& extension : kind.extensions)
+                    branch.extensions.push_back(foldedUtf8(extension));
+            }
+            branch.conditions = parseConditions(kind.conditions());
+            const auto paths = [&](const QStringList& roots, bool include) {
+                if (roots.isEmpty())
+                    return;
+                CrawlRules rules;
+                for (QString root : roots) {
+                    while (root.size() > 2 && root.endsWith(u'\\'))
+                        root.chop(1);
+                    rules.excludedPaths.push_back(root.toStdWString());
+                }
+                ParsedQuery path;
+                path.typePaths = std::make_shared<HiddenFolders>(std::move(rules));
+                path.includePaths = include;
+                branch.conditions.push_back(std::move(path));
+            };
+            paths(kind.roots(), true);
+            paths(kind.excludedFolders, false);
+            group.alternatives.push_back(std::move(branch));
+        }
+        conditions.push_back(std::move(group));
+    }
     return conditions;
 }
 
 NameMatcher::NameMatcher(const ParsedQuery& query, bool autoFuzzy)
     : m_filesOnly(query.filesOnly)
     , m_hidden(query.hiddenFolders)
+    , m_typePaths(query.typePaths)
+    , m_includePaths(query.includePaths)
     , m_extensions(query.extensions)
     , m_excluded(query.excludedExtensions)
     , m_excludedNames(query.excludedFileNames)
@@ -2030,6 +2064,8 @@ NameMatcher::MatchResult NameMatcher::matchShownDetailed(const FileIndex& index,
 {
     reason = SkipReason::None;
     if (m_invalid)
+        return {};
+    if (m_typePaths && m_typePaths->hides(index, entry, folders.m_hidden) != m_includePaths)
         return {};
     const bool usingAlias = !overrideName.empty();
     if (!m_conditions.empty()) {
@@ -2521,6 +2557,8 @@ int NameMatcher::matchPath(const QString& fullPath, bool isDir, FileTime modifie
 NameMatcher::MatchResult NameMatcher::matchPathDetailed(const QString& fullPath, bool isDir, FileTime modified, FileSize size) const
 {
     if (m_invalid)
+        return {};
+    if (m_typePaths && m_typePaths->hidesPath(fullPath.toStdWString()) != m_includePaths)
         return {};
     if (std::ranges::any_of(m_conditions, [&](const NameMatcher& m) { return m.matchPath(fullPath, isDir, modified, size) < 0; }))
         return {};

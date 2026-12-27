@@ -1667,6 +1667,7 @@ NameSearchOutput search(const FileIndex& index, const NameMatcher& matcher, cons
                     std::size_t folderMatches = 0;
                     std::vector<std::size_t> typeMatches(tallied);
                     std::vector<std::optional<UnderAny>> typeUnder(tallied);
+                    std::vector<NameMatcher::Folders> ruleFolders(tallied);
                     for (std::size_t type = 0; type < tallied; ++type) {
                         if (!tally->types[type].folders.empty())
                             typeUnder[type].emplace(index, tally->types[type].folders);
@@ -1677,7 +1678,9 @@ NameSearchOutput search(const FileIndex& index, const NameMatcher& matcher, cons
                             ++folderMatches;
                         } else {
                             const auto tallyKind = [&](std::uint16_t type) {
-                                if (!typeUnder[type] || (*typeUnder[type])(e))
+                                const auto& rule = tally->types[type].rule;
+                                if ((!typeUnder[type] || (*typeUnder[type])(e))
+                                    && (!rule || rule->match(index, e, ruleFolders[type]) >= 0))
                                     ++typeMatches[type];
                             };
                             if (kinds)
@@ -2097,6 +2100,7 @@ NameSearchOutput search(const FileIndex& index, const NameMatcher& matcher, cons
         std::size_t folderMatches = 0;
         std::vector<std::size_t> typeMatches(tallied);
         std::vector<std::optional<UnderAny>> typeUnder(tallied);
+        std::vector<NameMatcher::Folders> ruleFolders(tallied);
         for (std::size_t type = 0; type < tallied; ++type) {
             if (!tally->types[type].folders.empty())
                 typeUnder[type].emplace(index, tally->types[type].folders);
@@ -2156,7 +2160,9 @@ NameSearchOutput search(const FileIndex& index, const NameMatcher& matcher, cons
                             ++folderMatches;
                         } else {
                             const auto tallyKind = [&](std::uint16_t type) {
-                                if (!typeUnder[type] || (*typeUnder[type])(e))
+                                const auto& rule = tally->types[type].rule;
+                                if ((!typeUnder[type] || (*typeUnder[type])(e))
+                                    && (!rule || rule->match(index, e, ruleFolders[type]) >= 0))
                                     ++typeMatches[type];
                             };
                             std::size_t extLength = 0;
@@ -2302,7 +2308,9 @@ NameSearchOutput search(const FileIndex& index, const NameMatcher& matcher, cons
                         ++folderMatches;
                     } else {
                         const auto tallyKind = [&](std::uint16_t type) {
-                            if (!typeUnder[type] || (*typeUnder[type])(e))
+                            const auto& rule = tally->types[type].rule;
+                            if ((!typeUnder[type] || (*typeUnder[type])(e))
+                                && (!rule || rule->match(index, e, ruleFolders[type]) >= 0))
                                 ++typeMatches[type];
                         };
                         std::size_t extLength = 0;

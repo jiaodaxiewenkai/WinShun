@@ -6,6 +6,7 @@
 #include <QList>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <memory>
@@ -91,6 +92,28 @@ struct FileType {
     QString id; // a built-in one's ("pictures"); empty for its user's own
     QString keyword; // :keyword narrows a query to this type; empty disables it
     QString folder; // 搜索范围（含子文件夹）；留空使用整个索引
+    QStringList moreFolders; // first root remains in Folder for older settings
+    QStringList excludedFolders;
+    int recentWeeks = 0;
+    QString condition;
+
+    QStringList roots() const
+    {
+        QStringList paths = moreFolders;
+        if (!folder.isEmpty())
+            paths.prepend(folder);
+        return paths;
+    }
+    QStringList conditions() const
+    {
+        QStringList result;
+        if (recentWeeks > 0)
+            result.append(QStringLiteral("dm:%1w").arg(recentWeeks));
+        if (!condition.isEmpty())
+            result.append(condition);
+        return result;
+    }
+    bool hasRules() const { return recentWeeks > 0 || !excludedFolders.isEmpty() || !condition.isEmpty(); }
     bool operator==(const FileType&) const = default;
 };
 using FileTypes = QList<FileType>;

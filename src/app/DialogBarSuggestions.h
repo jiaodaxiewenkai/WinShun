@@ -215,6 +215,7 @@ struct KindQuery {
     QString words; // what is left to search for
     std::optional<Scope> scope; // a kind named: Folders, or Files of `extensions`
     QStringList extensions; // without the dot; kEveryFileExtension alone: any file
+    FileTypes typeRules;
     QStringList typeFolders; // where the kinds are bound to (FileType::folder); empty: anywhere
     QStringList conditions; // the quick filters' queries, every one to fit
     // Something named: a kind or a filter alone lists what it lets through.
@@ -241,10 +242,11 @@ struct KindQuery {
     bool anywhere = false;
     for (const int type : kind.types.isEmpty() ? QList<int> {*kind.type} : kind.types) {
         out.extensions.append(types[type].extensions);
-        if (types[type].folder.isEmpty())
+        out.typeRules.append(types[type]);
+        if (types[type].roots().isEmpty())
             anywhere = true; // one kind not bound: the whole index (as the launcher's strip)
         else
-            out.typeFolders.append(types[type].folder);
+            out.typeFolders.append(types[type].roots());
     }
     if (listsEveryFile(out.extensions))
         out.extensions = {QString::fromLatin1(kEveryFileExtension)};
@@ -252,6 +254,8 @@ struct KindQuery {
     if (anywhere)
         out.typeFolders.clear();
     out.typeFolders.removeDuplicates();
+    if (out.typeRules.size() == 1 && !out.typeRules.front().hasRules())
+        out.typeRules.clear();
     out.scope = Scope::Files;
     return out;
 }

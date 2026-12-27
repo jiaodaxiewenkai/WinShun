@@ -563,6 +563,7 @@ void Launcher::searchLeftOut(const QString& kind)
         request.extensions = fileExtensions();
         request.typeFolders = fileTypeFolders();
         request.conditions = quickConditions();
+        request.typeRules = typeRules();
         request.kindOrder = m_kindOrder;
         if (m_panel) {
             request.filter = panelFilter();
@@ -584,6 +585,7 @@ void Launcher::searchLeftOut(const QString& kind)
         request.extensions = fileExtensions();
         request.typeFolders = fileTypeFolders();
         request.conditions = quickConditions();
+        request.typeRules = typeRules();
         if (m_panel)
             request.filter = panelFilter();
         request.limit = kPage;
@@ -606,6 +608,7 @@ void Launcher::searchLeftOut(const QString& kind)
         request.extensions = fileExtensions();
         request.typeFolders = fileTypeFolders();
         request.conditions = quickConditions();
+        request.typeRules = typeRules();
         if (m_panel)
             request.filter = panelFilter();
         request.limit = kPage;

@@ -1497,6 +1497,7 @@ void DialogBar::search()
     request.scope = foldersOnly() || named.scope == Scope::Folders ? Scope::Folders : Scope::Files;
     request.extensions = named.extensions;
     request.typeFolders = named.typeFolders;
+    request.typeRules = named.typeRules;
     request.conditions = named.conditions;
     request.browse = named.named();
     if (m_favorites && !m_folderOnly) {

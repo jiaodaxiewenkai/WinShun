@@ -101,6 +101,7 @@ struct TypeTally {
     struct Type {
         std::vector<std::string> extensions; // folded, without the dot; kEveryFileExtension: every file
         std::vector<EntryId> folders; // sorted; only files under one of them. Empty: anywhere
+        std::shared_ptr<const NameMatcher> rule;
     };
     std::vector<Type> types;
 };

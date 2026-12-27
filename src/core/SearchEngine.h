@@ -190,6 +190,7 @@ public:
         // (ParsedQuery::conditions). Names, and the files a content search
         // reads. One that cannot be read (a broken regex:) is left out.
         QStringList conditions;
+        FileTypes typeRules; // OR across kinds, AND within one
         // 文件类型绑定的范围；与面板位置和输入的路径取交集，不改变其他搜索。
         QStringList typeFolders;
         // Something typed: its matches counted for each of these kinds too
@@ -198,6 +199,7 @@ public:
         struct CountType {
             QStringList extensions; // without the dot, any case
             QStringList folders; // bound to these (full paths); empty: anywhere
+            FileTypes rules;
         };
         QList<CountType> countTypes;
         // Typed in a folder's window (Explorer, Directory Opus: GitHub #110):

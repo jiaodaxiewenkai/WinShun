@@ -682,6 +682,7 @@ winshun_test(tst_commandicons
               uiautomationcore userenv winhttp
     # thumbnails are made in it (ThumbnailHost)
     DEPENDS WinShunExtract)
+target_link_libraries(tst_commandicons PRIVATE miniz)
 
 # When the index is written to its file again: what only a walk brings back
 # within half an hour, what the change journals keep once it is a lot.

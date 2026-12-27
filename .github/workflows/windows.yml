@@ -65,6 +65,21 @@ jobs:
           New-Item -Type Directory -Path dist/WinShun/data -Force | Out-Null
           Copy-Item installer/portable-data-README.txt dist/WinShun/data/README.txt
 
+      - name: Test file type rules and PowerPoint covers
+        shell: pwsh
+        run: |
+          $env:QTDIR = (Get-ChildItem D:/Qt -Filter qmake.exe -File -Recurse | Select-Object -First 1).Directory.Parent.FullName
+          $env:PATH = "$env:QTDIR/bin;$env:PATH"
+          . ./scripts/devshell.ps1
+          cmake --build build/release --parallel 4 --target tst_commandicons tst_core tst_settings
+          if ($LASTEXITCODE) { throw 'Test build failed' }
+          ./build/release/tst_commandicons.exe presentationGallery
+          if ($LASTEXITCODE) { throw 'Presentation thumbnail test failed' }
+          ./build/release/tst_core.exe fileTypeRuleConditions fileTypeFolderSearch
+          if ($LASTEXITCODE) { throw 'File type search tests failed' }
+          ./build/release/tst_settings.exe fileTypeRulesRoundTrip fileTypeFolderSettings
+          if ($LASTEXITCODE) { throw 'File type settings tests failed' }
+
       - name: Upload portable build
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

@@ -629,16 +629,31 @@ QStringList Launcher::fileExtensions() const
     return extensions;
 }
 
+QList<int> Launcher::activeTypeRules() const
+{
+    return m_scope == Content ? m_contentTypes : m_scope == Files ? selectedFileTypes() : QList<int>();
+}
+
+FileTypes Launcher::typeRules() const
+{
+    const auto selected = activeTypeRules();
+    FileTypes kinds;
+    for (int type : selected)
+        kinds.append(m_fileTypes[type]);
+    // A single ordinary type already has the fast extension and root filters.
+    return kinds.size() == 1 && !kinds.front().hasRules() ? FileTypes() : kinds;
+}
+
 QStringList Launcher::fileTypeFolders() const
 {
     QStringList folders;
     if (m_scope == Files) {
         for (int type : selectedFileTypes()) {
-            const QString& folder = m_fileTypes[type].folder;
-            // 多选的类型和范围分别合并；有不限范围的类型时使用整个索引。
-            if (folder.isEmpty())
+            const QStringList roots = m_fileTypes[type].roots();
+            // 先查所有候选目录，再按每种类型的独立条件筛选。
+            if (roots.isEmpty())
                 return {};
-            folders.append(folder);
+            folders.append(roots);
         }
     }
     folders.removeDuplicates();
@@ -660,10 +675,10 @@ QStringList Launcher::contentTypeFolders() const
 {
     QStringList folders;
     for (int type : m_contentTypes) {
-        const QString& folder = m_fileTypes[type].folder;
-        if (folder.isEmpty())
+        const QStringList roots = m_fileTypes[type].roots();
+        if (roots.isEmpty())
             return {}; // one kind is anywhere: so is the search (as fileTypeFolders)
-        folders.append(folder);
+        folders.append(roots);
     }
     folders.removeDuplicates();
     return folders;
@@ -810,6 +825,36 @@ int Launcher::fileTypeIndex(const QString& key) const
             return i;
     }
     return -1;
+}
+
+// Use the visible chips (including typed prefixes), not the pre-prefix fileChoice().
+QString Launcher::galleryKey() const
+{
+    QStringList keys;
+    if (m_scope == Files || m_scope == Content) {
+        for (int type : activeTypeRules())
+            keys.append(fileTypeKey(m_fileTypes[type]));
+        keys.sort();
+    }
+    keys.prepend(QString::number(static_cast<int>(m_scope)));
+    return QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(keys)).toJson(QJsonDocument::Compact));
+}
+
+bool Launcher::gallery() const
+{
+    return m_galleryModes.value(galleryKey()).toBool(m_galleryDefault);
+}
+
+void Launcher::restoreGallery(bool fallback, const QString& modes)
+{
+    m_galleryDefault = fallback;
+    m_galleryModes = QJsonDocument::fromJson(modes.toUtf8()).object();
+    emit galleryChanged();
+}
+
+QString Launcher::galleryModes() const
+{
+    return QString::fromUtf8(QJsonDocument(m_galleryModes).toJson(QJsonDocument::Compact));
 }
 
 QString Launcher::fileChoice() const

@@ -80,7 +80,7 @@ add_dependencies(wsarchivelist wsarchive_deps_dll)
 
 # The manifest only adds the segment heap (merged with the linker's own).
 add_executable(WinShunExtract WIN32 main.cpp Thumbnails.cpp Thumbnails.h ThumbnailProtocol.h WinShunExtract.manifest)
-target_link_libraries(WinShunExtract PRIVATE wsextract wsarchivelist ole32 shell32)
+target_link_libraries(WinShunExtract PRIVATE wsextract wsarchivelist ole32 shell32 windowscodecs)
 
 install(TARGETS WinShunExtract RUNTIME DESTINATION .)
 install(FILES "${PDFIUM_DIR}/bin/pdfium.dll" DESTINATION .)

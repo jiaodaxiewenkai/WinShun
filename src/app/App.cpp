@@ -1693,12 +1693,13 @@ bool App::startRuntime(const StartOptions& options, bool firstRun, bool clipboar
         m_launcher->restoreScope();
     {
         const ini::Store& state = ini::Store::of(statePath());
-        m_launcher->setGallery(state.value(u"Search/Gallery"_s, false).toBool());
+        m_launcher->restoreGallery(state.value(u"Search/Gallery"_s, false).toBool(),
+            state.value(u"Search/GalleryByType"_s).toString());
         m_launcher->setThumbnailSize(state.value(u"Search/ThumbnailSize"_s, 160).toInt());
     }
-    connect(m_launcher.get(), &Launcher::galleryChanged, this, [this] {
+    connect(m_launcher.get(), &Launcher::galleryPreferencesChanged, this, [this] {
         ini::Store& state = ini::Store::of(statePath());
-        state.setValue(u"Search/Gallery"_s, m_launcher->gallery());
+        state.setValue(u"Search/GalleryByType"_s, m_launcher->galleryModes());
         state.setValue(u"Search/ThumbnailSize"_s, m_launcher->thumbnailSize());
     });
     connect(m_launcher.get(), &Launcher::fileChoiceChanged, this, [this] {

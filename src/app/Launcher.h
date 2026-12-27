@@ -1041,7 +1041,9 @@ public:
     QList<int> selectedFileTypes() const;
     QList<int> contentFileTypes() const { return m_contentTypes; }
     QString queryError() const;
-    bool gallery() const { return m_gallery; }
+    bool gallery() const;
+    void restoreGallery(bool fallback, const QString& modes);
+    QString galleryModes() const;
     void setGallery(bool gallery);
     int thumbnailSize() const { return m_thumbnailSize; }
     void setThumbnailSize(int size);
@@ -1296,6 +1298,7 @@ signals:
     void appNameRequested(const QString& path, const QString& name);
     void fileTypeChanged();
     void galleryChanged();
+    void galleryPreferencesChanged();
     void queryErrorChanged();
     void fileTypesChanged();
     void fileTypeCountsChanged();
@@ -1760,6 +1763,7 @@ private:
     QStringList m_shownPreferredFolders;
     QStringList m_shownExtensions; // of the kind of file chosen (fileExtensions())
     QStringList m_shownTypeFolders;
+    FileTypes m_shownTypeRules;
     // The command whose list the rows are ("<plugin>/<command>"; empty: the
     // name search's): "=" and "= " trim to the same text, but one lists
     // files, the other the calculator's answer, and that is a new list.
@@ -1949,7 +1953,9 @@ private:
     QStringList contentTypeExtensions() const; // the kinds chosen in 内容: their extensions, any case, no dot
     QStringList contentTypeFolders() const; // ... the folders they are bound to; empty when one is not
     QString contentTypesKey() const { return contentTypeExtensions().join(u' ') + u'\n' + contentTypeFolders().join(u'\n'); }
-    bool m_gallery = false;
+    QString galleryKey() const;
+    bool m_galleryDefault = false;
+    QJsonObject m_galleryModes;
     int m_thumbnailSize = 160;
     QString m_queryError;
     bool m_foldersChosen = false; // 文件夹 was the strip's last choice (fileChoice)
@@ -1957,6 +1963,8 @@ private:
     int fileTypeIndex(const QString& key) const; // -1: none
     QStringList fileExtensions() const; // the kind chosen's, in 文件; none otherwise
     QStringList fileTypeFolders() const;
+    FileTypes typeRules() const;
+    QList<int> activeTypeRules() const;
     // 内容 in a folder chosen (a chip, a folder's row: SearchInFolder), as a
     // full path; empty: everywhere. Kept while the app runs, as the kind of
     // file is. A folder named among the words goes first (ContentFolderSpec).

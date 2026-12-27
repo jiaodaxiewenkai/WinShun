@@ -988,7 +988,16 @@ void checkLauncherFilters(QQuickWindow* window, QQmlEngine* qmlEngine, const QDi
     query({});
     check(launcher.scope() == Launcher::All, "removing a prefix did not restore the original scope");
     launcher.chooseFileType(1);
+    launcher.setGallery(true);
+    const QString savedViews = launcher.galleryModes();
+    launcher.chooseFileType(2);
+    check(!launcher.gallery(), "videos inherited the pictures gallery");
+    launcher.restoreGallery(false, savedViews);
+    launcher.chooseFileType(1);
+    check(launcher.gallery(), "pictures gallery was not restored");
     launcher.toggleFileType(2);
+    check(!launcher.gallery(), "multi-selection inherited a single type's gallery");
+    launcher.restoreGallery(false, {});
     query({});
     check(launcher.selectedFileTypes() == (QList<int>{1, 2}) && launcher.results()->count() == 3,
         "multiple categories did not union their extensions");
@@ -1024,7 +1033,8 @@ void checkLauncherFilters(QQuickWindow* window, QQmlEngine* qmlEngine, const QDi
     check(launcher.results()->count() == 2, "点击类型没有使用绑定范围");
     launcher.toggleFileType(1); // 同时选中不限范围的图片类型
     query({});
-    check(launcher.results()->count() == 5, "不限范围的类型没有解除合并范围约束");
+    check(launcher.results()->count() == 4 && launcher.results()->indexOf(u"T:\\outside.csv"_s) < 0,
+        "unrestricted pictures let an out-of-scope CSV through");
     launcher.chooseFileType(-1);
     settings.fileTypes = Settings::defaultFileTypes();
     launcher.setFileTypes(settings.namedFileTypes());

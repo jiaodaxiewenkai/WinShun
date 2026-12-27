@@ -235,10 +235,19 @@ qint64 ThumbnailProvider::cachedBytes()
     return s.images.totalCost();
 }
 
-QString ThumbnailProvider::url(const QString& path, std::uint32_t modified)
+QString ThumbnailProvider::url(const QString& path, std::uint32_t modified, bool gallery)
 {
-    if (path.startsWith(u"\\\\") || !hasThumbnailType(path))
+    if (path.startsWith(u"\\\\"))
         return {};
+    // Presentations are documents to Windows. Keep their icon in compact rows,
+    // but ask for the slide cover in the gallery even without a shell handler.
+    if (!hasThumbnailType(path)) {
+        if (!gallery)
+            return {};
+        static const QStringList presentations {u"ppt"_s, u"pptx"_s, u"pptm"_s, u"pps"_s, u"ppsx"_s, u"ppsm"_s};
+        if (!presentations.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive))
+            return {};
+    }
     return u"image://thumbnail/"_s + QString::number(modified) + u'/' + encode(path);
 }
 

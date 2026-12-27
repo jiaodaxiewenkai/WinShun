@@ -5,6 +5,81 @@ import WinShun
 SettingsSection {
     id: section
     required property SettingsEditor editor
+    component PathRows: Column {
+        id: paths
+        required property string label
+        required property var initial
+        required property SettingsEditor editor
+        required property real labelWidth
+        required property real pixelRatio
+        spacing: 4
+
+        function values() {
+            const result = []
+            for (let i = 0; i < fields.count; ++i) {
+                const value = fields.itemAt(i).value.trim()
+                if (value.length)
+                    result.push(value)
+            }
+            return result
+        }
+
+        // Appending to a ListModel keeps the existing editors and their unsaved text.
+        ListModel { id: rows }
+        Component.onCompleted: {
+            for (const value of initial)
+                rows.append({ initialPath: value })
+            if (!rows.count)
+                rows.append({ initialPath: "" })
+        }
+        Repeater {
+            id: fields
+            model: rows
+            delegate: Row {
+                id: pathRow
+                required property int index
+                required property string initialPath
+                readonly property string value: entry.text
+                width: paths.width
+                spacing: 6
+                Text {
+                    width: paths.labelWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: pathRow.index === 0 ? paths.label : ""
+                    color: Theme.subtext
+                    font.pixelSize: Theme.fontCaption
+                }
+                InputBox {
+                    id: entry
+                    width: Math.max(64, paths.width - paths.labelWidth - 82)
+                    text: pathRow.initialPath
+                    placeholder: qsTr("输入完整路径或点右侧选择")
+                    clearable: true
+                    Accessible.name: paths.label + " " + (pathRow.index + 1)
+                }
+                FlatButton {
+                    flat: true
+                    dpr: paths.pixelRatio
+                    glyph: "ph:folder"
+                    Accessible.name: qsTr("选择%1").arg(paths.label)
+                    onClicked: {
+                        const folder = paths.editor.pickFolder(paths.label)
+                        if (folder.length > 0)
+                            entry.text = folder
+                    }
+                }
+                FlatButton {
+                    flat: true
+                    dpr: paths.pixelRatio
+                    glyph: "ph:plus"
+                    visible: pathRow.index === fields.count - 1
+                    Accessible.name: qsTr("添加%1").arg(paths.label)
+                    onClicked: rows.append({ initialPath: "" })
+                }
+            }
+        }
+    }
+
     property string problem
     readonly property int nameWidth: width < 560 ? 80 : 100
     readonly property int keywordWidth: width < 560 ? 96 : 115
@@ -15,9 +90,9 @@ SettingsSection {
     // The strip's chips after 不限, in its order: the kinds with 文件夹 where it
     // stands (editor.folderChipAt); `type` -1 for 文件夹, a kind's index otherwise.
     readonly property var chips: {
-        const list = editor.fileTypes.map((t, i) => ({ type: i, name: t.name, extensions: t.extensions, keyword: t.keyword, folder: t.folder }))
+        const list = editor.fileTypes.map((t, i) => ({ type: i, name: t.name, extensions: t.extensions, keyword: t.keyword, folders: t.folders, excluded: t.excluded, weeks: t.weeks, condition: t.condition }))
         list.splice(Math.min(editor.folderChipAt, list.length), 0,
-                    { type: -1, name: qsTr("文件夹"), extensions: [], keyword: editor.folderKeyword, folder: "" })
+                    { type: -1, name: qsTr("文件夹"), extensions: [], keyword: editor.folderKeyword, folders: [], excluded: [], weeks: 0, condition: "" })
         return list
     }
     // A row dragged by its handle: its place, and the place it takes when let go.
@@ -29,6 +104,11 @@ SettingsSection {
     // The settings window hidden (SettingsWindow.resetForReopen): nothing half typed kept.
     function resetForReopen() {
         problem = ""
+        for (let i = 0; i < chipRows.count; ++i) {
+            const row = chipRows.itemAt(i)
+            if (row)
+                row.editingRange = false
+        }
         newName.clear()
         newExtensions.clear()
     }
@@ -65,11 +145,11 @@ SettingsSection {
     SettingRow {
         id: fileTypesRow
         title: qsTr("文件类型")
-        keywords: qsTr("类型;扩展名;后缀;筛选;前缀;快捷键;搜索范围;目录;顺序;排序;拖动;所有文件;只要文件;folder;filter;type;extension;order;all files").split(";")
+        keywords: qsTr("类型;扩展名;后缀;筛选;前缀;快捷键;搜索范围;目录;包含;排除;最近;周;修改时间;条件;顺序;排序;拖动;所有文件;只要文件;folder;filter;type;extension;order;all files").split(";")
         // Every kind on show, 文件夹 too (its prefix is editor.folderKeyword, not among fileTypes).
-        values: section.chips.map(t => t.name + " :" + t.keyword + " " + t.folder)
-        tip: qsTr("扩展名填 * 表示所有文件（不含文件夹），只想分文件和文件夹时用。前缀不区分大小写，留空停用。点文件夹图标可绑定一个文件夹（含子文件夹）；例如 cw + csv，输入“cw:”直接列出该范围的 CSV。文件夹也能移动；在搜索框下的类型条上按住类型左右拖动也能调整顺序。Ctrl+Tab 按这个顺序切换。")
-        description: qsTr("搜索框下面类型条上的分类。拖左边的把手调整顺序")
+        values: section.chips.map(t => t.name + " :" + t.keyword + " " + t.folders.join(" ") + " " + t.excluded.join(" ") + " " + t.condition)
+        tip: qsTr("扩展名填 * 表示所有文件（不含文件夹），只想分文件和文件夹时用。前缀不区分大小写，留空停用。点文件夹图标可添加多个包含或排除目录、最近修改周数和搜索条件。用前缀搜索也会应用这些条件。文件夹也能移动；在搜索框下的类型条上按住类型左右拖动也能调整顺序。Ctrl+Tab 按这个顺序切换。")
+        description: qsTr("点文件夹图标设置范围、排除目录和最近修改时间。拖动左侧把手调整顺序")
 
         FlatButton {
             dpr: section.dpr
@@ -104,6 +184,8 @@ SettingsSection {
                         readonly property bool folder: modelData.type < 0 // 文件夹: its prefix only
                         readonly property int type: modelData.type
                         property bool editingRange: false
+                        readonly property bool hasRules: modelData.folders.length > 0 || modelData.excluded.length > 0
+                            || modelData.weeks > 0 || modelData.condition.length > 0
                         readonly property bool dragged: section.dragFrom === index
                         // Making way for the row dragged: its height and the gap, up or down.
                         readonly property real shift: {
@@ -257,17 +339,10 @@ SettingsSection {
                                     flat: true
                                     visible: !typeRow.folder
                                     objectName: "fileTypeScope_" + typeRow.type
-                                    // An icon like its neighbours (Phosphor's folder), lit while a folder is bound.
                                     glyph: "ph:folder"
-                                    highlighted: typeRow.modelData.folder.length > 0
+                                    highlighted: typeRow.editingRange || typeRow.hasRules
                                     Accessible.name: qsTr("%1的搜索范围").arg(typeRow.modelData.name)
-                                    // With no folder bound it opens the row below and, clicked again, puts
-                                    // it away; a bound folder's row stays, and the click goes to its box.
-                                    onClicked: {
-                                        typeRow.editingRange = typeRow.modelData.folder.length > 0 || !typeRow.editingRange
-                                        if (typeRow.editingRange)
-                                            rangeInput.takeFocus()
-                                    }
+                                    onClicked: typeRow.editingRange = !typeRow.editingRange
                                 }
                                 Item { // 文件夹 has no range of its own
                                     visible: typeRow.folder
@@ -299,35 +374,130 @@ SettingsSection {
                                     onClicked: section.editor.removeFileType(typeRow.type)
                                 }
                             }
-                            Row {
-                                spacing: 6
-                                visible: !typeRow.folder && (typeRow.editingRange || typeRow.modelData.folder.length > 0)
-                                Item { width: section.gripWidth; height: 1 }
-                                Text {
-                                    width: section.nameWidth
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: qsTr("搜索范围")
-                                    color: Theme.subtext
-                                    font.pixelSize: Theme.fontCaption
+                            Text {
+                                visible: typeRow.hasRules && !typeRow.editingRange
+                                x: section.gripWidth + 6
+                                width: parent.width - x
+                                color: Theme.subtext
+                                font.pixelSize: Theme.fontCaption
+                                elide: Text.ElideRight
+                                text: {
+                                    const rule = typeRow.modelData
+                                    const parts = []
+                                    if (rule.folders.length)
+                                        parts.push(qsTr("包含 %1 个目录").arg(rule.folders.length))
+                                    if (rule.excluded.length)
+                                        parts.push(qsTr("排除 %1 个目录").arg(rule.excluded.length))
+                                    if (rule.weeks > 0)
+                                        parts.push(qsTr("最近 %1 周").arg(rule.weeks))
+                                    if (rule.condition.length)
+                                        parts.push(rule.condition)
+                                    return parts.join("  ·  ")
                                 }
-                                InputBox {
-                                    id: rangeInput
-                                    objectName: "fileTypeFolder_" + typeRow.type
-                                    width: section.extensionsWidth + section.keywordWidth + 6
-                                    text: typeRow.modelData.folder
-                                    placeholder: qsTr("不限范围；可填写完整文件夹路径")
-                                    Accessible.name: qsTr("%1的范围路径（含子文件夹）").arg(typeRow.modelData.name)
-                                    onEditingFinished: {
-                                        section.problem = section.editor.setFileTypeFolder(typeRow.type, text)
-                                        if (section.problem.length > 0)
-                                            text = typeRow.modelData.folder
+                            }
+                            Loader {
+                                active: typeRow.editingRange
+                                visible: active
+                                x: section.gripWidth + 6
+                                width: parent.width - x
+                                sourceComponent: Column {
+                                    id: rules
+                                    spacing: 6
+                                    property string errorText
+                                    PathRows {
+                                        id: included
+                                        width: rules.width
+                                        label: qsTr("包含目录")
+                                        labelWidth: section.nameWidth
+                                        editor: section.editor
+                                        pixelRatio: section.dpr
+                                        initial: typeRow.modelData.folders
                                     }
-                                }
-                                FlatButton {
-                                    dpr: section.dpr
-                                    width: section.actionsWidth
-                                    text: qsTr("选择文件夹…")
-                                    onClicked: section.problem = section.editor.chooseFileTypeFolder(typeRow.type)
+                                    PathRows {
+                                        id: excluded
+                                        width: rules.width
+                                        label: qsTr("排除目录")
+                                        labelWidth: section.nameWidth
+                                        editor: section.editor
+                                        pixelRatio: section.dpr
+                                        initial: typeRow.modelData.excluded
+                                    }
+                                    Text {
+                                        width: rules.width
+                                        wrapMode: Text.Wrap
+                                        text: qsTr("包含目录留空时搜索全部索引。每行一个目录，包含子目录，排除优先。清空一行即可移除。")
+                                        color: Theme.subtext
+                                        font.pixelSize: Theme.fontCaption
+                                    }
+                                    Row {
+                                        spacing: 6
+                                        Text {
+                                            width: section.nameWidth
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: qsTr("最近修改")
+                                            color: Theme.subtext
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                        InputBox {
+                                            id: weeks
+                                            width: 82
+                                            text: typeRow.modelData.weeks > 0 ? String(typeRow.modelData.weeks) : ""
+                                            placeholder: qsTr("不限")
+                                            Accessible.name: qsTr("最近修改周数")
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: qsTr("周（2 周即过去 14 天）")
+                                            color: Theme.subtext
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                    }
+                                    Row {
+                                        spacing: 6
+                                        Text {
+                                            width: section.nameWidth
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: qsTr("附加条件")
+                                            color: Theme.subtext
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                        InputBox {
+                                            id: condition
+                                            width: rules.width - section.nameWidth - 6
+                                            text: typeRow.modelData.condition
+                                            placeholder: qsTr("可选，例如 size:>1mb !草稿")
+                                            Accessible.name: qsTr("附加搜索条件")
+                                        }
+                                    }
+                                    Text {
+                                        visible: rules.errorText.length > 0
+                                        width: rules.width
+                                        text: rules.errorText
+                                        color: Theme.danger
+                                        font.pixelSize: Theme.fontCaption
+                                        wrapMode: Text.Wrap
+                                    }
+                                    Row {
+                                        spacing: 6
+                                        FlatButton {
+                                            dpr: section.dpr
+                                            text: qsTr("保存条件")
+                                            onClicked: {
+                                                const error = section.editor.setFileTypeRules(typeRow.type, included.values(),
+                                                    excluded.values(), weeks.text, condition.text)
+                                                if (error.length > 0)
+                                                    rules.errorText = error
+                                                else
+                                                    typeRow.editingRange = false
+                                            }
+                                        }
+                                        FlatButton {
+                                            dpr: section.dpr
+                                            flat: true
+                                            text: qsTr("取消")
+                                            onClicked: typeRow.editingRange = false
+                                        }
+                                    }
                                 }
                             }
                         }

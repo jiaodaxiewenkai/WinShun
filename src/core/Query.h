@@ -121,6 +121,9 @@ struct ParsedQuery {
     // Set by the search as well (GitHub #351): folders the index holds and
     // the search leaves out, with all that is in them; none when null.
     std::shared_ptr<const HiddenFolders> hiddenFolders;
+    // A path condition on an individual type, independent of global index exclusions.
+    std::shared_ptr<const HiddenFolders> typePaths;
+    bool includePaths = false;
     EntryFilter filter; // size: and dm: (never folders)
     QStringList highlights; // plain terms to highlight in result names
     QStringList fuzzyHighlights; // explicit fz:/fuzzy: terms (discrete highlight)
@@ -203,7 +206,7 @@ bool isFuzzyEligible(const ParsedQuery& query) noexcept;
 
 // Saved queries to narrow a search with (ParsedQuery::conditions), read: one
 // that says nothing or cannot be read (a broken regex:) is left out.
-std::vector<ParsedQuery> parseConditions(const QStringList& texts);
+std::vector<ParsedQuery> parseConditions(const QStringList& texts, const FileTypes& kinds = {});
 
 // The query read aloud: each term with Chinese characters as pinyin, its
 // syllables written apart ("年度报高" → "nian'du'bao'gao"), for finding a
@@ -379,6 +382,8 @@ private:
     bool m_hasFuzzy = false;
     bool m_filesOnly = false; // ParsedQuery::filesOnly
     std::shared_ptr<const HiddenFolders> m_hidden;
+    std::shared_ptr<const HiddenFolders> m_typePaths;
+    bool m_includePaths = false;
     EntryFilter m_filter;
     std::vector<NameMatcher> m_alternatives;
     std::vector<NameMatcher> m_conditions; // ParsedQuery::conditions: all of them, as well as this

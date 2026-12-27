@@ -688,11 +688,11 @@ QVariant ResultModel::data(const QModelIndex& index, int role) const
         // its plugin for what it shows; it keeps the plugin's icon.
         if (r->isPlugin() && !plugin::asksDetails(*r->plugin)) {
             const QString file = plugin::fileOf(*r);
-            return file.isEmpty() || r->missing ? QString() : ThumbnailProvider::url(file, r->modified);
+            return file.isEmpty() || r->missing ? QString() : ThumbnailProvider::url(file, r->modified, role == GalleryThumbnailRole);
         }
         if (r->isApp() || r->isDir || r->offline || r->missing)
             return QString();
-        return ThumbnailProvider::url(r->path, r->modified);
+        return ThumbnailProvider::url(r->path, r->modified, role == GalleryThumbnailRole);
     case SnippetHtmlRole:
         if (r->snippet.isEmpty())
             return QString();

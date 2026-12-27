@@ -137,6 +137,8 @@
 
 ### 搜索小技巧
 
+在 **设置 › 结果列表 › 类型与筛选 › 文件类型** 点文件夹图标，给每个类型添加包含和排除目录。比如把“最近修改”设为 2 周，附加条件填 `size:>1mb`，就能找到过去 14 天改过且大于 1 MB 的文件。面板会分别记住各类型的列表或大图视图。大图模式可显示 PowerPoint 缩略图。
+
 | 这样打 | 意思 |
 |---|---|
 | `报告 2024` | 名字里同时有“报告”和“2024”，顺序不限 |
@@ -427,6 +429,8 @@ Hand it to an AI assistant: `npx skills add LingCore/WinShun` installs WinShun's
 All keys: [docs/features.en.md](docs/features.en.md#keys).
 
 ### Search tips
+
+In **Settings › Result list › File types**, click the folder icon to include or exclude multiple folders, limit results to the last few weeks, or add a query. The panel remembers list or gallery view separately for each file type. Gallery view also shows PowerPoint thumbnails when available.
 
 | Type | Finds |
 |---|---|

@@ -5,6 +5,7 @@
 #include "SiteIconImage.h"
 #include "ThumbnailHost.h"
 #include "ThumbnailProvider.h"
+#include "miniz.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -108,6 +109,41 @@ private slots:
             const QImage alone = FileIconProvider::fileIcon(programs[i], 32); // by now Windows has it
             QVERIFY2(!alone.isNull() && together[i] == alone, qPrintable(programs[i]));
         }
+    }
+
+    void presentationGallery()
+    {
+        QVERIFY(!ThumbnailProvider::url(u"D:\\slides.PPT"_s, 7, true).isEmpty());
+        QVERIFY(!ThumbnailProvider::url(u"D:\\slides.pptx"_s, 7, true).isEmpty());
+        QVERIFY(ThumbnailProvider::url(u"\\\\nas\\docs\\slides.pptx"_s, 7, true).isEmpty());
+        QVERIFY(ThumbnailProvider::url(u"D:\\slides.pptx.txt"_s, 7, true).isEmpty());
+
+        // Minimal package: a machine with no Office handler can still read this cover.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage slide(160, 90, QImage::Format_RGB32);
+        slide.fill(QColor(20, 160, 220));
+        QBuffer cover;
+        QVERIFY(cover.open(QIODevice::WriteOnly));
+        QVERIFY(slide.save(&cover, "PNG"));
+        mz_zip_archive zip {};
+        QVERIFY(mz_zip_writer_init_heap(&zip, 0, 0));
+        const auto cleanup = qScopeGuard([&] { mz_zip_writer_end(&zip); });
+        QVERIFY(mz_zip_writer_add_mem(&zip, "docProps/thumbnail.png", cover.data().constData(),
+            static_cast<std::size_t>(cover.size()), MZ_DEFAULT_LEVEL));
+        void* bytes = nullptr;
+        std::size_t length = 0;
+        QVERIFY(mz_zip_writer_finalize_heap_archive(&zip, &bytes, &length));
+        const auto release = qScopeGuard([&] { mz_free(bytes); });
+        const QString path = QDir::toNativeSeparators(dir.filePath(u"封面.pptx"_s));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(static_cast<const char*>(bytes), static_cast<qint64>(length)), static_cast<qint64>(length));
+        file.close();
+        const auto result = thumbnailhost::make(path, 160);
+        QVERIFY(!result.image.isNull());
+        QCOMPARE(result.image.size(), slide.size());
+        QCOMPARE(result.image.pixelColor(80, 45), slide.pixelColor(80, 45));
     }
 
     // A type outside the built-in list gets its thumbnail when a program on

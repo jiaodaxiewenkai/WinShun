@@ -414,6 +414,14 @@ void writeFileTypes(QSettings& s, const FileTypes& types)
         s.setValue(u"Keyword"_s, types[i].keyword);
         if (!types[i].folder.isEmpty())
             s.setValue(u"Folder"_s, types[i].folder);
+        if (!types[i].moreFolders.isEmpty())
+            s.setValue(u"MoreFolders"_s, types[i].moreFolders);
+        if (!types[i].excludedFolders.isEmpty())
+            s.setValue(u"ExcludedFolders"_s, types[i].excludedFolders);
+        if (types[i].recentWeeks)
+            s.setValue(u"RecentWeeks"_s, types[i].recentWeeks);
+        if (!types[i].condition.isEmpty())
+            s.setValue(u"Condition"_s, types[i].condition);
     }
     s.endArray();
 }
@@ -490,6 +498,19 @@ FileTypes readFileTypes(QSettings& s, const FileTypes& fallback)
             type.extensions = extensionsOf(*current);
         type.keyword = normalizedTypeKeyword(s.value(u"Keyword"_s, type.id).toString()).value_or(QString());
         type.folder = pathtext::pathFromText(s.value(u"Folder"_s).toString());
+        const auto paths = [&](const QString& key) {
+            QStringList result;
+            for (const QString& item : s.value(key).toStringList()) {
+                const QString path = pathtext::pathFromText(item);
+                if (!path.isEmpty() && !result.contains(path, Qt::CaseInsensitive))
+                    result.append(path);
+            }
+            return result;
+        };
+        type.moreFolders = paths(u"MoreFolders"_s);
+        type.excludedFolders = paths(u"ExcludedFolders"_s);
+        type.recentWeeks = std::clamp(s.value(u"RecentWeeks"_s).toInt(), 0, 5200);
+        type.condition = s.value(u"Condition"_s).toString().trimmed();
         if ((type.name.isEmpty() && !builtIn) || type.extensions.isEmpty())
             continue;
         types.append(type);

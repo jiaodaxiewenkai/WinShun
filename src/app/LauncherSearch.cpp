@@ -316,7 +316,7 @@ bool Launcher::matchesShownRows() const
     const std::optional<KeywordMode> keyword = m_filePrefix || m_scope == Apps ? std::nullopt : matchKeyword(m_query);
     const QString keywordKey = keyword ? keyword->pluginId + u'/' + keyword->commandId : QString();
     return text == m_shownText && m_scope == m_shownScope
-        && fileExtensions() == m_shownExtensions && fileTypeFolders() == m_shownTypeFolders
+        && fileExtensions() == m_shownExtensions && fileTypeFolders() == m_shownTypeFolders && typeRules() == m_shownTypeRules
         && rankBy() == m_shownRankBy && nameOrder() == m_shownOrder && (m_panel || sort() == m_shownSort)
         && m_kindOrder == m_shownKindOrder
         && m_preferredTypes == m_shownPreferredTypes && m_preferredFolders == m_shownPreferredFolders
@@ -570,6 +570,7 @@ void Launcher::search(bool more)
     request.browse = m_filePrefix.has_value() || (m_scope == Files && m_fileType >= 0) || !typedQuick().filters.isEmpty()
         || folderKey.has_value();
     request.conditions = quickConditions();
+    request.typeRules = typeRules();
     if (m_panel) { // its filters and order; nothing typed lists everything
         request.filter = panelFilter();
         if (!m_folderFilter.isEmpty())
@@ -613,7 +614,7 @@ void Launcher::search(bool more)
     m_countedTypes.clear();
     if (counting) {
         for (const FileType& type : m_fileTypes)
-            request.countTypes.append({type.extensions, type.folder.isEmpty() ? QStringList() : QStringList {type.folder}});
+            request.countTypes.append({type.extensions, type.roots(), type.hasRules() ? FileTypes {type} : FileTypes {}});
         m_countedTypes = m_fileTypes;
     }
     m_requestId = m_engine->submit(std::move(request)); // also stops a running content scan
@@ -751,6 +752,7 @@ void Launcher::showRows(SearchResults rows, QStringList highlights, QStringList 
     m_shownScope = m_scope;
     m_shownExtensions = fileExtensions();
     m_shownTypeFolders = fileTypeFolders();
+    m_shownTypeRules = typeRules();
     m_shownRankBy = rankBy();
     m_shownOrder = nameOrder();
     m_shownSort = sort();
@@ -1061,6 +1063,7 @@ SearchEngine::Request Launcher::contentRequest() const
             request.contentFolders = {m_folderFilter};
     }
     request.conditions = quickConditions();
+    request.typeRules = typeRules();
     if (m_scope == Content) {
         // Asked for: system and program folders too if so set, and many
         // files at once (each open mostly waits for the antivirus).

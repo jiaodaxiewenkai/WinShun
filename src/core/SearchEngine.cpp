@@ -374,7 +374,7 @@ Hidden hiddenOf(const SearchEngine::Request& request, const ParsedQuery& query, 
         return look(look, query);
     };
     Hidden hidden {foldedExtensions(request.excludedTypes), foldedExtensions(request.excludedFileNames),
-        parseConditions(request.conditions), std::move(folders)};
+        parseConditions(request.conditions, request.typeRules), std::move(folders)};
     std::erase_if(hidden.types, [&](const std::string& h) {
         return std::ranges::find(types, h) != types.end()
             || anywhere([&](const ParsedQuery& part) {
@@ -1048,7 +1048,7 @@ void arrangePart(SearchResults& results, const SearchEngine::Request& request, c
     // Recent items first, as rows of their own (they need not be in the
     // index): not into a list narrowed by when, how large or where, which
     // the history knows nothing of (a recent file would show through the filter).
-    const bool filtered = request.filter.any() || !request.folders.isEmpty() || !request.typeFolders.isEmpty()
+    const bool filtered = request.filter.any() || !request.folders.isEmpty() || !request.typeFolders.isEmpty() || !request.typeRules.isEmpty()
         || queryHasFilters;
     const qsizetype promoted = rankBy == RankBy::Match && !ordered && !filtered
         ? promoteHistory(results, request, matcher, onDisk, folder, part)
@@ -1191,6 +1191,21 @@ SearchEngine::Request resolveMappedPaths(SearchEngine::Request request)
         folder = resolve(pathtext::pathFromText(folder));
     for (QString& folder : request.typeFolders)
         folder = resolve(pathtext::pathFromText(folder));
+    const auto resolveKinds = [&](FileTypes& kinds) {
+        for (FileType& kind : kinds) {
+            kind.folder = resolve(kind.folder);
+            for (QString& path : kind.moreFolders)
+                path = resolve(path);
+            for (QString& path : kind.excludedFolders)
+                path = resolve(path);
+        }
+    };
+    resolveKinds(request.typeRules);
+    for (auto& type : request.countTypes) {
+        for (QString& path : type.folders)
+            path = resolve(path);
+        resolveKinds(type.rules);
+    }
     for (QString& folder : request.preferredFolders)
         folder = resolve(pathtext::pathFromText(folder));
     for (QString& folder : request.newestFolders)
@@ -1409,7 +1424,7 @@ void promoteFavorites(SearchResults& results, qint64& total, const SearchEngine:
     QList<const Favorite*> wanted;
     // Typed in a folder's window (GitHub #110), the words are looked for in
     // it, never a keyword: they need not end in a space there.
-    const bool keywords = wordsAsAnywhere(request) && request.typeFolders.isEmpty();
+    const bool keywords = wordsAsAnywhere(request) && request.typeFolders.isEmpty() && request.typeRules.isEmpty();
     const qsizetype command = !request.commandPath.isEmpty() ? indexOfFavorite(favorites, request.commandPath)
         : keywords ? typedCommandKeyword(favorites, request.text) : -1;
     const qsizetype keyword = command >= 0 ? command : keywords ? typedFavoriteKeyword(favorites, request.text) : -1;
@@ -1827,7 +1842,7 @@ void SearchEngine::runNameSearch(const Job& job)
     // Narrowed by when, how large or where (the panel's filters, size: and
     // dm: typed): files and folders alone, in the index's own terms. Nothing
     // typed in the panel lists them all the same (browse).
-    const bool filtered = request.filter.any() || !request.folders.isEmpty() || !request.typeFolders.isEmpty() || query.hasFilters();
+    const bool filtered = request.filter.any() || !request.folders.isEmpty() || !request.typeFolders.isEmpty() || !request.typeRules.isEmpty() || query.hasFilters();
     const bool listing = filtered || (request.browse && query.isEmpty());
     NameLeftOut leftOut;
     // The matches by kind (Request::countTypes), told after the results: what
@@ -2024,6 +2039,11 @@ void SearchEngine::runNameSearch(const Job& job)
             if (counting) {
                 for (const Request::CountType& type : request.countTypes) {
                     TypeTally::Type kind {.extensions = foldedExtensions(type.extensions)};
+                    if (!type.rules.isEmpty()) {
+                        ParsedQuery gate;
+                        gate.conditions = parseConditions({}, type.rules);
+                        kind.rule = std::make_shared<NameMatcher>(gate);
+                    }
                     for (const QString& path : type.folders) {
                         const EntryId id = index->findPath(path.toStdWString());
                         kind.folders.push_back(id == kNoEntry ? kNoEntry - 1 : id);
@@ -2058,6 +2078,9 @@ void SearchEngine::runNameSearch(const Job& job)
             } else if (counting) {
                 // The same words, bounds and skipped files, without the kind.
                 ParsedQuery words = !typedIn && !typedPath.folder.isEmpty() ? parseQuery(typedPath.name) : query;
+                // The tally applies each chip's own rule, never the selected chip's.
+                if (!request.typeRules.isEmpty())
+                    searchHidden.conditions = parseConditions(request.conditions);
                 countLater = [this, index, id = job.id, autoFuzzyNow, filter, tally = std::move(tally),
                                  words = withTypes(std::move(words), {}, searchHidden)]() -> std::optional<TypeCounts> {
                     const auto lock = index->readLock();
@@ -3187,7 +3210,7 @@ void SearchEngine::runContentSearch(const Job& job)
     // The quick filters: a file to read is one they let through, by its name,
     // folders, size and time, as a name search would.
     std::vector<NameMatcher> conditions;
-    for (const ParsedQuery& condition : parseConditions(request.conditions))
+    for (const ParsedQuery& condition : parseConditions(request.conditions, request.typeRules))
         conditions.emplace_back(condition);
     const std::shared_ptr<const HiddenFolders> hiddenFolders = m_index->hiddenFolders(); // GitHub #351
     const auto content = m_index->contentIndex();

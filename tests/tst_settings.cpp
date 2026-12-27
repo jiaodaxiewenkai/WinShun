@@ -2617,6 +2617,25 @@ private slots:
         QVERIFY(!ini.childGroups().contains(u"QuickFilters"_s));
     }
 
+    void fileTypeRulesRoundTrip()
+    {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        ws::Settings::useProfile(profile.path());
+        ws::Settings settings;
+        ws::FileType rule {u"近两周"_s, {u"*"_s}, {}, u"new"_s, u"D:\\工作 资料"_s};
+        rule.moreFolders = {u"E:\\项目"_s, u"F:\\下载"_s};
+        rule.excludedFolders = {u"D:\\工作 资料\\旧"_s, u"E:\\项目\\临时"_s};
+        rule.recentWeeks = 2;
+        rule.condition = u"size:>1mb !草稿"_s;
+        settings.fileTypes = {rule};
+        settings.save();
+        ws::Settings loaded;
+        loaded.load();
+        QCOMPARE(loaded.fileTypes, settings.fileTypes);
+        QCOMPARE(loaded.fileTypes.front().roots().size(), 3);
+    }
+
     void fileTypeFolderSettings()
     {
         QTemporaryDir profile;

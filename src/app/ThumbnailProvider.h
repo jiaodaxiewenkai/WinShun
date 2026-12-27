@@ -36,7 +36,7 @@ public:
     // drawings, 3D models), a network path (thumbnails read the file). `modified` (seconds
     // since 1970, SearchResult::modified) is part of it: a file written
     // since gets a new address, never the old picture.
-    static QString url(const QString& path, std::uint32_t modified);
+    static QString url(const QString& path, std::uint32_t modified, bool gallery = false);
     static bool hasThumbnailType(const QString& path); // by its extension
     // The thumbnails kept for the lists (at most 48 MB), in bytes; any thread.
     static qint64 cachedBytes();

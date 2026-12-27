@@ -11703,6 +11703,31 @@ private slots:
         QVERIFY(it->recent);
     }
 
+    void fileTypeRuleConditions()
+    {
+        FileType photos {u"图片"_s, {u"jpg"_s}, {}, {}, u"D:\\Work files"_s};
+        photos.moreFolders = {u"E:\\Photos"_s};
+        photos.excludedFolders = {u"D:\\Work files\\old"_s, u"E:\\Photos\\temp"_s};
+        photos.recentWeeks = 2;
+        photos.condition = u"!draft"_s;
+        FileType videos {u"视频"_s, {u"mp4"_s}, {}, {}, u"F:\\Video"_s};
+        ParsedQuery gate;
+        gate.conditions = parseConditions({}, {photos, videos});
+        const NameMatcher matches(gate);
+        const auto now = static_cast<FileTime>(QDateTime::currentSecsSinceEpoch());
+        const auto old = now - 21 * 86400;
+        QVERIFY(matches.matchPath(u"D:\\Work files\\new.jpg"_s, false, now) >= 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\sub\\new.JPG"_s, false, now) >= 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos2\\new.jpg"_s, false, now) < 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\new.jpg"_s, false, old) < 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\draft.jpg"_s, false, now) < 0);
+        QVERIFY(matches.matchPath(u"D:\\Work files\\OLD\\new.jpg"_s, false, now) < 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\temp\\sub\\new.jpg"_s, false, now) < 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\temp2\\new.jpg"_s, false, now) >= 0);
+        QVERIFY(matches.matchPath(u"F:\\Video\\draft.mp4"_s, false, old) >= 0);
+        QVERIFY(matches.matchPath(u"E:\\Photos\\other.mp4"_s, false, now) < 0);
+    }
+
     void fileTypeFolderSearch()
     {
         QTemporaryDir dir;
@@ -11794,6 +11819,19 @@ private slots:
         QVERIFY(!spy.isEmpty());
         request.typeFolders = {u"H:\\__work__"_s, u"H:\\__work__2"_s};
         QCOMPARE(search(request).size(), qsizetype {3});
+        FileType rule = types.front();
+        rule.moreFolders = {u"H:\\__work__2"_s};
+        rule.excludedFolders = {u"H:\\__work__\\sub"_s};
+        request.typeRules = {rule};
+        request.limit = 1;
+        QCOMPARE(search(request).size(), qsizetype {1});
+        QCOMPARE(spy.front().at(2).toLongLong(), qint64 {2});
+        request.limit = 100;
+        request.typeRules.front().condition = u"!direct"_s;
+        const auto filtered = search(request);
+        QCOMPARE(filtered.size(), qsizetype {1});
+        QCOMPARE(filtered.front().name, u"other.csv"_s);
+        request.typeRules.clear();
         request.typeFolders.clear();
         QCOMPARE(search(request).size(), qsizetype {5}); // 旧配置仍搜索整个索引
     }

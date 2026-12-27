@@ -1,6 +1,9 @@
 #include "Thumbnails.h"
 
 #include "ThumbnailProtocol.h"
+#include "Zip.h"
+
+#include <wincodec.h>
 
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -155,6 +158,59 @@ bool make(const std::wstring& path, std::uint32_t size, std::vector<std::uint32_
     return ok;
 }
 
+// PowerPoint normally saves a JPEG (sometimes PNG) in the OOXML package.
+// Use the existing bounded ZIP reader and decode in the isolated thumbnail
+// process. Never start Office or extract the archive to disk.
+bool embeddedSlide(const std::wstring& path, std::vector<std::uint32_t>& pixels, std::uint32_t& width, std::uint32_t& height)
+{
+    const wchar_t* ext = std::wcsrchr(path.c_str(), L'.');
+    if (!ext || (_wcsicmp(ext, L".pptx") && _wcsicmp(ext, L".pptm") && _wcsicmp(ext, L".ppsx") && _wcsicmp(ext, L".ppsm")))
+        return false;
+    constexpr std::size_t limit = 4 * 1024 * 1024;
+    std::string bytes;
+    const HANDLE file = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    LARGE_INTEGER length {};
+    if (::GetFileSizeEx(file, &length) && length.QuadPart > 0 && length.QuadPart <= 512LL * 1024 * 1024) {
+        extract::HandleSource source(file, static_cast<std::uint64_t>(length.QuadPart));
+        extract::Zip zip(source, limit);
+        if (zip.ok()) {
+            for (const char* name : {"docProps/thumbnail.jpeg", "docProps/thumbnail.jpg", "docProps/thumbnail.png"}) {
+                if (const auto i = zip.find(name); i && !zip.encrypted(*i) && zip.readAll(*i, bytes, limit))
+                    break;
+                bytes.clear();
+            }
+        }
+    }
+    ::CloseHandle(file);
+    if (bytes.empty())
+        return false;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;
+    UINT w = 0, h = 0;
+    if (FAILED(::CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))
+        || FAILED(factory->CreateStream(&stream))
+        || FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(bytes.data()), static_cast<DWORD>(bytes.size())))
+        || FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder))
+        || FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&w, &h))
+        || !w || !h || w > 2048 || h > 2048
+        || FAILED(factory->CreateFormatConverter(&converter))
+        || FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone,
+            nullptr, 0.0, WICBitmapPaletteTypeCustom)))
+        return false;
+    pixels.resize(static_cast<std::size_t>(w) * h);
+    if (FAILED(converter->CopyPixels(nullptr, w * 4, w * h * 4, reinterpret_cast<BYTE*>(pixels.data()))))
+        return false;
+    width = w;
+    height = h;
+    return true;
+}
+
 struct Job {
     std::uint32_t id = 0;
     std::uint32_t size = 0;
@@ -184,7 +240,8 @@ void work()
         std::vector<std::uint32_t> pixels;
         thumbproto::Answer header;
         header.id = job.id;
-        if (make(job.path, job.size, pixels, header.width, header.height))
+        if (make(job.path, job.size, pixels, header.width, header.height)
+            || embeddedSlide(job.path, pixels, header.width, header.height))
             header.status = thumbproto::Status::Ok;
         t_request = 0;
         if (!answer(header, pixels.data(), header.status == thumbproto::Status::Ok ? pixels.size() * sizeof pixels[0] : 0))

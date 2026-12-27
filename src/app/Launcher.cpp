@@ -301,6 +301,8 @@ Launcher::Launcher(IndexService* index, AppCatalog* apps, SystemCatalog* places,
     m_panelSidebarVisible = QSettings(Settings::filePath(), QSettings::IniFormat).value(u"Panel/SidebarVisible"_s, true).toBool();
     m_panelFiltersOnTop = QSettings(Settings::filePath(), QSettings::IniFormat).value(u"Panel/FiltersOnTop"_s, false).toBool();
     m_contentPane = std::make_unique<ContentPane>(index);
+    connect(this, &Launcher::scopeChanged, this, &Launcher::galleryChanged);
+    connect(this, &Launcher::fileTypeChanged, this, &Launcher::galleryChanged);
     connect(this, &Launcher::scopeChanged, this, &Launcher::favoriteGroupsChanged);
     const auto syncPane = [this] { syncContentPane(); };
     connect(this, &Launcher::currentRowChanged, this, syncPane);
@@ -1540,9 +1542,10 @@ QString Launcher::queryError() const
 
 void Launcher::setGallery(bool gallery)
 {
-    if (m_gallery == gallery)
+    if (this->gallery() == gallery)
         return;
-    m_gallery = gallery;
+    m_galleryModes.insert(galleryKey(), gallery);
+    emit galleryPreferencesChanged();
     emit galleryChanged();
 }
 
@@ -1552,6 +1555,7 @@ void Launcher::setThumbnailSize(int size)
     if (size == m_thumbnailSize)
         return;
     m_thumbnailSize = size;
+    emit galleryPreferencesChanged();
     emit galleryChanged();
 }
 

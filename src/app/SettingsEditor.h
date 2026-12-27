@@ -1344,8 +1344,8 @@ public:
     Q_INVOKABLE QString renameFileType(int index, const QString& name);
     Q_INVOKABLE QString setFileTypeExtensions(int index, const QString& text); // "jpg, .PNG *.gif"
     Q_INVOKABLE QString setFileTypeKeyword(int index, const QString& text); // -1: folders
-    Q_INVOKABLE QString setFileTypeFolder(int index, const QString& text);
-    Q_INVOKABLE QString chooseFileTypeFolder(int index);
+    Q_INVOKABLE QString setFileTypeRules(int index, const QStringList& include, const QStringList& exclude,
+        const QString& weeks, const QString& condition);
     QString folderKeyword() const { return m_settings.folderKeyword; }
     int folderChipAt() const { return m_settings.folderChipAt; }
     Q_INVOKABLE void removeFileType(int index);

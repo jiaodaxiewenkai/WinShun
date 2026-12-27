@@ -3766,7 +3766,8 @@ QVariantList SettingsEditor::fileTypes() const
     QVariantList list;
     for (const FileType& type : m_settings.namedFileTypes())
         list.append(QVariantMap {{u"name"_s, type.name}, {u"extensions"_s, type.extensions}, {u"keyword"_s, type.keyword},
-            {u"folder"_s, type.folder}});
+            {u"folders"_s, type.roots()}, {u"excluded"_s, type.excludedFolders},
+            {u"weeks"_s, type.recentWeeks}, {u"condition"_s, type.condition}});
     return list;
 }
 
@@ -3795,27 +3796,46 @@ QString SettingsEditor::setFileTypeKeyword(int index, const QString& text)
     return {};
 }
 
-QString SettingsEditor::setFileTypeFolder(int index, const QString& text)
+QString SettingsEditor::setFileTypeRules(int index, const QStringList& include, const QStringList& exclude,
+    const QString& weeks, const QString& condition)
 {
     if (index < 0 || index >= m_settings.fileTypes.size())
         return tr("类型已不存在");
-    const QString folder = pathtext::pathFromText(text);
-    if (!text.trimmed().isEmpty() && folder.isEmpty())
-        return tr("填写完整的文件夹路径，例如 H:\\__work__，留空则不限范围");
-    if (m_settings.fileTypes[index].folder != folder) {
-        m_settings.fileTypes[index].folder = folder;
+    const auto normalize = [](const QStringList& input, QStringList& paths) {
+        for (const QString& text : input) {
+            if (text.trimmed().isEmpty())
+                continue;
+            const QString path = pathtext::pathFromText(text);
+            if (path.isEmpty())
+                return text;
+            if (!paths.contains(path, Qt::CaseInsensitive))
+                paths.append(path);
+        }
+        return QString();
+    };
+    FileType updated = m_settings.fileTypes[index];
+    QStringList roots;
+    if (const QString bad = normalize(include, roots); !bad.isEmpty())
+        return tr("请填写完整的包含路径：%1").arg(bad);
+    updated.folder = roots.isEmpty() ? QString() : roots.takeFirst();
+    updated.moreFolders = roots;
+    updated.excludedFolders.clear();
+    if (const QString bad = normalize(exclude, updated.excludedFolders); !bad.isEmpty())
+        return tr("请填写完整的排除路径：%1").arg(bad);
+    bool ok = false;
+    updated.recentWeeks = weeks.trimmed().isEmpty() ? 0 : weeks.toInt(&ok);
+    if ((!weeks.trimmed().isEmpty() && !ok) || updated.recentWeeks < 0 || updated.recentWeeks > 5200)
+        return tr("周数请填 1 至 5200 的整数，填 0 或留空则不限时间");
+    updated.condition = condition.trimmed();
+    if (!updated.condition.isEmpty()) {
+        if (const QString problem = Settings::quickFilterProblem(updated.condition); !problem.isEmpty())
+            return problem;
+    }
+    if (m_settings.fileTypes[index] != updated) {
+        m_settings.fileTypes[index] = std::move(updated);
         commit();
     }
     return {};
-}
-
-QString SettingsEditor::chooseFileTypeFolder(int index)
-{
-    if (index < 0 || index >= m_settings.fileTypes.size())
-        return tr("类型已不存在");
-    const HWND owner = m_window ? reinterpret_cast<HWND>(m_window->winId()) : nullptr;
-    const QString folder = shell::pickFolder(owner, tr("选择这个文件类型的搜索范围（包含子文件夹）"));
-    return folder.isEmpty() ? QString() : setFileTypeFolder(index, folder);
 }
 
 QString SettingsEditor::addFileType(const QString& name, const QString& extensions)
